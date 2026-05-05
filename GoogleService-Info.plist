@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>API_KEY</key>
+	<string>AIzaSyAoyqa1O8Ijf3uV7UaQmAFzQiAQArkmqeo</string>
+	<key>GCM_SENDER_ID</key>
+	<string>748601996553</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.socialvolcano.util</string>
+	<key>PROJECT_ID</key>
+	<string>social-volcano</string>
+	<key>STORAGE_BUCKET</key>
+	<string>social-volcano.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:748601996553:ios:a7801461a81e9c06ef0fd8</string>
+	<key>DATABASE_URL</key>
+	<string>https://social-volcano-default-rtdb.firebaseio.com</string>
+</dict>
+</plist>
