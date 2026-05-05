@@ -17,7 +17,7 @@ workflows:
           XCODE_SCHEME: "IOSTemplate3" # <-- Put the name of your scheme here.
           BUNDLE_ID: "com.socialvolcano.util" # <-- Put your Bundle Id here.
           APP_STORE_APPLE_ID: 6764034920 # <-- Put the app id number here. This is found in App Store Connect > App > General > App Information
-        xcode: 24.2 # <-- set to specific version e.g. 14.3, 15.0 to avoid unexpected updates.
+        xcode: 26.2 # <-- set to specific version e.g. 14.3, 15.0 to avoid unexpected updates.
         cocoapods: default
       triggering:
         events:
