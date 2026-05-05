@@ -22,7 +22,7 @@ struct LedgerView: View {
             }
         }
         // Unassigned
-        let assigned = Set(people.flatMap { $0.courtIDs })
+        _ = Set(people.flatMap { $0.courtIDs })
         let unassigned = people.filter { p in !courts.contains(where: { $0.id.uuidString == p.courtIDs.first }) && p.courtIDs.isEmpty }
         if !unassigned.isEmpty {
             result.append((nil, unassigned))

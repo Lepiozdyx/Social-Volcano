@@ -1,4 +1,3 @@
-
 import SwiftUI
 import WebKit
 import Foundation
@@ -25,6 +24,7 @@ struct WebViewManager: UIViewRepresentable, Identifiable {
         preferences.allowsContentJavaScript = true
         self.configuration.defaultWebpagePreferences = preferences
         self.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        
         webView = wkWebView ?? WKWebView(frame: .zero, configuration: self.configuration)
         coordinator = Coordinator(self)
     }
@@ -36,20 +36,16 @@ struct WebViewManager: UIViewRepresentable, Identifiable {
     }
     
     func makeCoordinator() -> Coordinator {
-        return coordinator ?? Coordinator(self)
+        coordinator ?? Coordinator(self)
     }
     
     func updateUIView(_ uiView: WKWebView, context: Context) {}
     
-    /// Configures the shared WView instance and wires delegate callbacks.
     func configure(_ webView: WKWebView, with coordinator: Coordinator) {
         webView.navigationDelegate = coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
         webView.scrollView.showsHorizontalScrollIndicator = false
-        webView.scrollView.bounces = true
-        webView.scrollView.contentInsetAdjustmentBehavior = .always
-        webView.scrollView.setContentOffset(CGPoint(x: 0, y: 0), animated: false)
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.contentInset = .zero
@@ -57,19 +53,20 @@ struct WebViewManager: UIViewRepresentable, Identifiable {
         webView.isInspectable = true
         webView.configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         webView.uiDelegate = coordinator
-        // Replace previously added custom edge-pan gestures to avoid duplicates.
+        
         webView.gestureRecognizers?
             .filter { $0 is EdgePanWithWebRef }
             .forEach { webView.removeGestureRecognizer($0) }
+        
         let edgePan = EdgePanWithWebRef(target: coordinator, action: #selector(Coordinator.handleBackEdgePan(_:)))
         edgePan.webView = webView
         edgePan.edges = .left
         edgePan.delegate = coordinator
         webView.addGestureRecognizer(edgePan)
+        
         webView.customUserAgent = "Version/17.2 Mobile/15E148 Safari/604.1"
     }
 
-    /// Starts loading the provided URL and sets up JS bridge callbacks.
     func loadURL(url: URL) {
         webView.load(URLRequest(url: url))
     }
@@ -83,26 +80,34 @@ class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
         super.init()
     }
 
-    /// Forwards picked file URLs back to the originating handler.
     func documentPicker(
         _ controller: UIDocumentPickerViewController,
         didPickDocumentsAt urls: [URL]
     ) {
-        controller.presentingViewController?.dismiss(animated: true, completion: nil)
+        controller.presentingViewController?.dismiss(animated: true)
         onComplete(urls)
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        controller.presentingViewController?.dismiss(animated: true, completion: nil)
+        controller.presentingViewController?.dismiss(animated: true)
         onComplete(nil)
     }
 }
 
+// MARK: - UIApplication modern keyWindow
+
+extension UIApplication {
+    var activeKeyWindow: UIWindow? {
+        connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?
+            .windows
+            .first { $0.isKeyWindow }
+    }
+}
 
 class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
     var parent: WebViewManager
-    private var retryCount = 0
-    private let maxRetries = 3
     
     init(_ parent: WebViewManager) {
         self.parent = parent
@@ -111,9 +116,11 @@ class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecogn
     
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {}
     
+    // ✅ FIXED (no deprecated API)
     func topViewController(
-        from root: UIViewController? = UIApplication.shared.keyWindow?.rootViewController
+        from root: UIViewController? = UIApplication.shared.activeKeyWindow?.rootViewController
     ) -> UIViewController? {
+        
         guard let root = root else { return nil }
 
         var top = root
@@ -133,9 +140,10 @@ class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecogn
     }
 }
 
-// Handling multi-tab cases
+// MARK: - Navigation
+
 extension Coordinator {
-    public func webView(
+    func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
@@ -147,23 +155,26 @@ extension Coordinator {
         
         if let url = navigationAction.request.url,
            let scheme = url.scheme?.lowercased() {
+            
             let inAppSchemes: Set<String> = ["http", "https", "about", "data", "file", "blob"]
             
             if !inAppSchemes.contains(scheme) {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                UIApplication.shared.open(url)
                 decisionHandler(.cancel)
                 return
             }
         }
+        
         decisionHandler(.allow)
     }
     
-    public func webView(
+    func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        
         let childManager = WebViewManager(configuration: configuration)
         childManager.configure(childManager.webView, with: self)
         parent.openInNewTabHandler?(childManager)
@@ -171,120 +182,80 @@ extension Coordinator {
     }
 }
 
-// Handling navigation events
-extension Coordinator {
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        print("Navigation started for URL: \(webView.url?.absoluteString ?? "unknown")")
-    }
-    
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        print("Navigation finished successfully, url is \(webView.url)")
-    }
-    
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        print("Navigation failed: \(error)")
-    }
+// MARK: - Alerts
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        print("Provisional navigation failed: \(error)")
-    }
-}
-
-// Alerts handling
 extension Coordinator {
-    public func webView(
+    func webView(
         _ webView: WKWebView,
         runJavaScriptAlertPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
-        
-        let alertController = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-
-        alertController.addAction(UIAlertAction(title: "Ok", style: .default, handler: { (action) in
-            completionHandler()
-        }))
-
-        topViewController()?.present(alertController, animated: true, completion: nil)
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Ok", style: .default) { _ in completionHandler() })
+        topViewController()?.present(alert, animated: true)
     }
 
-    public func webView(
+    func webView(
         _ webView: WKWebView,
         runJavaScriptConfirmPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
-        let alertController = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
 
-        alertController.addAction(UIAlertAction(title: "Ok", style: .default, handler: { (action) in
-            completionHandler(true)
-        }))
+        alert.addAction(UIAlertAction(title: "Ok", style: .default) { _ in completionHandler(true) })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .default) { _ in completionHandler(false) })
 
-        alertController.addAction(UIAlertAction(title: "Cancel", style: .default, handler: { (action) in
-            completionHandler(false)
-        }))
-
-        topViewController()?.present(alertController, animated: true, completion: nil)
+        topViewController()?.present(alert, animated: true)
     }
 
-    public func webView(
+    func webView(
         _ webView: WKWebView,
         runJavaScriptTextInputPanelWithPrompt prompt: String,
         defaultText: String?,
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (String?) -> Void
     ) {
-        let alertController = UIAlertController(title: nil, message: prompt, preferredStyle: .actionSheet)
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
 
-        alertController.addTextField { (textField) in
-            textField.text = defaultText
-        }
+        alert.addTextField { $0.text = defaultText }
 
-        alertController.addAction(UIAlertAction(title: "Ok", style: .default, handler: { (action) in
-            if let text = alertController.textFields?.first?.text {
-                completionHandler(text)
-            } else {
-                completionHandler(defaultText)
-            }
-        }))
+        alert.addAction(UIAlertAction(title: "Ok", style: .default) { _ in
+            completionHandler(alert.textFields?.first?.text)
+        })
         
-        alertController.addAction(UIAlertAction(title: "Cancel", style: .default, handler: { (action) in
+        alert.addAction(UIAlertAction(title: "Cancel", style: .default) { _ in
             completionHandler(nil)
-        }))
+        })
 
-        topViewController()?.present(alertController, animated: true, completion: nil)
+        topViewController()?.present(alert, animated: true)
     }
 }
 
-// Handling back tab navigation swipes
+// MARK: - Gesture
+
 extension Coordinator {
     @objc func handleBackEdgePan(_ gesture: UIScreenEdgePanGestureRecognizer) {
         guard let edgePan = gesture as? EdgePanWithWebRef,
               let web = edgePan.webView,
-        // If WV can go back, prefer its native back-swipe gesture.
-        !web.canGoBack else { return }
+              !web.canGoBack else { return }
 
-        switch gesture.state {
-        case .ended:
+        if gesture.state == .ended {
             let translation = gesture.translation(in: gesture.view)
-            if translation.x > 20 { // require a meaningful rightward swipe
+            if translation.x > 20 {
                 parent.closeWebViewHandler?()
             }
-        default:
-            break
         }
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let edgePan = gestureRecognizer as? EdgePanWithWebRef,
               let web = edgePan.webView else { return false }
-        // Only begin our edge gesture when WV cannot go back.
-        // This avoids conflict with WV's own back-swipe gesture.
         return !web.canGoBack
     }
 }
 
-// Edge pan that keeps a weak reference to its associated web view
 private class EdgePanWithWebRef: UIScreenEdgePanGestureRecognizer {
     weak var webView: WKWebView?
 }
